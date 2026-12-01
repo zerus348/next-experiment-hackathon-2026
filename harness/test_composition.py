@@ -73,6 +73,28 @@ class ComposedPlanTest(unittest.TestCase):
             validate(plan(action("extend"), action("read", "data", wells=["A1"], wavelength_nm=492),
                           {"finish": {"readings": {"$ref": "data"}}}))
 
+    def test_robot_reader_load_and_unload_need_no_operator_confirmation(self):
+        actions = plan(
+            action("inventory", placements={"P1": "IN_1"}),
+            action("robot_home"),
+            action("robot_move", plate="P1", source="IN_1", destination="BIOSHAKE"),
+            action("mix", rpm=500, duration_s=60),
+            action("extend"),
+            action("robot_move", plate="P1", source="BIOSHAKE", destination="READER"),
+            action("retract"),
+            action("read", "od_map", wells={"$ref": "all_wells"}, wavelength_nm=492),
+            action("extend"),
+            action("robot_move", plate="P1", source="READER", destination="OUT_1"),
+            action("retract"),
+            {"finish": {"readings": {"$ref": "od_map"}, "history": {"$ref": "history"}}},
+        )
+        validate(actions)
+
+    def test_reserved_runtime_name_has_actionable_validation_error(self):
+        with self.assertRaisesRegex(ValueError, "all_wells.*reserved runtime name"):
+            validate(plan(action("set", "all_wells", value=["A1"]),
+                          {"finish": {"wells": {"$ref": "all_wells"}}}))
+
     def test_validator_rejects_overlapping_plate_locations(self):
         with self.assertRaisesRegex(ValueError, "destination is occupied"):
             validate(plan(

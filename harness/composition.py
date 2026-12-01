@@ -13,6 +13,7 @@ from shared.protocol.values import ANALYSIS
 from shared.protocol.workcell_spec import DEVICE_ACTIONS, WELL_IDS, validate_device_args
 
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+RESERVED_OUTPUTS = {"operator_steps", "carrier", "history", "all_wells", "workcell", "result"}
 BINARY = {"eq", "ne", "lt", "le", "gt", "ge", "add", "sub"}
 FUNCTIONS = {**{name: (arity,) for name, (_, arity) in ANALYSIS.items()},
              **dict.fromkeys(BINARY, (2,)), "not": (1,), "abs": (1,), "mean": (1, 2),
@@ -110,8 +111,11 @@ def validate_action(node, names, carriers):
         raise ValueError(f"Invalid output name: {save!r}")
     if action in ("form", "read", "set", "append") and save is None:
         raise ValueError(f"{action} must save its output")
-    if save in {"operator_steps", "carrier", "history", "all_wells", "workcell", "result"}:
-        raise ValueError("Action outputs cannot overwrite reserved workflow data")
+    if save in RESERVED_OUTPUTS:
+        raise ValueError(
+            f"{save!r} is a reserved runtime name and cannot be an action output. "
+            f"Use a different save name; reserved names are {sorted(RESERVED_OUTPUTS)}"
+        )
     if action in DEVICE_ACTIONS:
         validate_device_args(action, arguments)
     if action == "append" and save not in names:

@@ -37,6 +37,10 @@ Analytical functions for prepared-plate measurements:
 References must exist on every path that reaches them. Built-in data lists
 operator_steps, carrier and history are initialized and populated at runtime.
 Do not place current timestamps in result expressions.
+The names operator_steps, carrier, history, all_wells, workcell and result are
+reserved runtime names: never use them as an action's save value. Refer to
+all_wells directly when reading a full plate; use another name for a derived
+selection.
 
 Available actions, with exact argument keys:
 - form: prompt, fields, label. fields maps exact field names to "text",
@@ -49,7 +53,9 @@ Available actions, with exact argument keys:
   step secures and releases the clamp.
 - extend / retract: args {}. Adds an audit entry with action and at to
   carrier. Extend before loading or unloading. Keep retracted during reads.
-  Confirm the plate was removed before retracting the empty carrier.
+  Confirm removal before retracting only when the operator removes the plate.
+  A successful robot_move out of READER is itself evidence that the plate was
+  removed; retract immediately without a redundant operator form.
 - read: wells (array of unique A1–H12 IDs, or a reference to a selection),
   wavelength_nm (492). The saved output is the complete well-to-OD map.
   If saved as od_map use {"$ref":"od_map"}, not od_map.readings. Emit every read required by
@@ -87,6 +93,9 @@ literal. Track each plate with a stable identifier distinct from its barcode.
   robot move. The arm can visit IN_1, IN_2, OUT_1, OUT_2, BIOSHAKE, READER and
   VSPIN_LOADER using the team's existing teach points. The reader carrier must
   be extended for a robot move involving the reader.
+- A successful manual_move asks the operator to confirm and performs the
+  transfer; a successful robot_move performs and records the robot transfer.
+  Neither action needs a second operator confirmation.
 - vspin_initialize: {}; vspin_load and vspin_unload: plate, bucket
   (integer 1 or 2). The corresponding transfer between VSPIN_LOADER and the
   bucket is recorded separately from robot moves. Use different buckets for
@@ -107,8 +116,10 @@ A form saved as answer exposes answer.amount directly, never answer.answer.amoun
 Use the action set syntax above, never a top-level set key. The finish body is
 already the RESULT object: do not wrap it in another RESULT key. For device
 reads, retract after confirmed loading and extend before asking for removal.
-Use only named input fields required by the protocol and needed explicit
-confirmations for physical moves. Guard the repeat node with an if when the
+Use only named input fields required by the protocol. Add operator forms only
+for requested operator inputs/actions or information unavailable from device
+observations. Do not add forms to reconfirm a completed robot_move or
+manual_move. Guard the repeat node with an if when the
 first attempt took place outside it. A repeat unconditionally tries its body
 once. Keep input fields in the appropriate form only, especially on retries.
 
