@@ -48,6 +48,7 @@ from shared.utils.operator_input import ask_operator, operator_confirm
 from shared.utils.optical_result import criterion_matches
 
 WELLS = {wells!r}
+MEAN_WELLS = {mean_wells!r}
 WAVELENGTH_NM = {wavelength}
 CRITERIA = {criteria!r}
 THRESHOLD_OD = {threshold!r}
@@ -71,7 +72,7 @@ async def phase_read() -> dict:
         )
         await retract_carrier()
 
-    metrics = {{"mean_od": mean(readings.values()), "max_od": max(readings.values())}}
+    metrics = {{"mean_od": mean(readings[well] for well in MEAN_WELLS), "max_od": max(readings.values())}}
     result = {{
         "plate": answer.barcode,
         "protocol": {protocol!r},
@@ -93,8 +94,8 @@ def generate(root: Path, slug: str, display_name: str, plan: ExperimentPlan) -> 
     read = validate(plan)
     package = slug.replace("-", "_")
     load_shaker = isinstance(plan.actions[0], LoadShaker)
-    mix = plan.actions[1] if load_shaker else plan.actions[0]
-    has_mix = isinstance(mix, Mix)
+    mixes = [action for action in plan.actions if isinstance(action, Mix)]
+    has_mix = bool(mixes)
     phase_number = 2 if has_mix else 1
     read_module = f"phase_{phase_number:02}_read"
     source = "the BioShake" if load_shaker or plan.initial_location == "bioshake" else "the bench"
@@ -105,7 +106,7 @@ def generate(root: Path, slug: str, display_name: str, plan: ExperimentPlan) -> 
             "def main() -> None:\n    asyncio.run(experiment_flow())\n"
         ),
         f"{read_module}.py": READ_PHASE.format(
-            wells=read.wells, wavelength=read.wavelength_nm,
+            wells=read.wells, mean_wells=plan.mean_wells or read.wells, wavelength=read.wavelength_nm,
             criteria=[rule.model_dump() for rule in plan.criteria],
             threshold=plan.threshold_od, protocol=plan.protocol, number=phase_number,
             load_prompt=f"Move the plate from {source} to the extended reader carrier. "
@@ -118,11 +119,14 @@ def generate(root: Path, slug: str, display_name: str, plan: ExperimentPlan) -> 
             '    await operator_confirm("Move the plate from the bench onto the BioShake and confirm it is seated.")\n'
             if load_shaker else ""
         )
+        mix_steps = "".join(
+            f"    await mix_plate(rpm={mix.rpm}, duration_s={mix.duration_s})\n" for mix in mixes
+        )
         files["phase_01_mix.py"] = (
             "from unitelabs.sdk import phase\n\nfrom shared.steps.bioshake import mix_plate\n"
             f"{operator_import}\n\n"
             '@phase(name="01: Mix plate")\nasync def phase_mix() -> None:\n'
-            f"{load_call}    await mix_plate(rpm={mix.rpm}, duration_s={mix.duration_s})\n"
+            f"{load_call}{mix_steps}"
         )
     mix_import = "from .phase_01_mix import phase_mix\n" if has_mix else ""
     mix_call = "    await phase_mix()\n" if has_mix else ""

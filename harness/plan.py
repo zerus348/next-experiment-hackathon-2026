@@ -48,6 +48,7 @@ class ExperimentPlan(PlanModel):
     actions: list[LoadShaker | Mix | Load | Read | Unload]
     criteria: list[Criterion]
     threshold_od: float | None
+    mean_wells: list[str] | None = None
 
 
 class PlanningResponse(PlanModel):
@@ -70,7 +71,7 @@ def validate(plan: ExperimentPlan) -> Read:
             raise ValueError("Loading the BioShake requires a plate on the bench and a following mix")
         location = "bioshake"
         actions = actions[1:]
-    if actions and isinstance(actions[0], Mix):
+    while actions and isinstance(actions[0], Mix):
         mix = actions[0]
         if location != "bioshake":
             raise ValueError("Place the plate on the BioShake before requesting mixing")
@@ -88,6 +89,11 @@ def validate(plan: ExperimentPlan) -> Read:
         raise ValueError(f"{read.wavelength_nm} nm is unsupported on the event reader (492 nm installed)")
     if not read.wells or len(set(read.wells)) != len(read.wells) or not set(read.wells) <= set(WELLS):
         raise ValueError("Provide unique wells in the A1–H12 plate layout")
+    if plan.mean_wells is not None and (
+        not plan.mean_wells or len(set(plan.mean_wells)) != len(plan.mean_wells)
+        or not set(plan.mean_wells) <= set(read.wells)
+    ):
+        raise ValueError("Mean wells must be a nonempty, unique subset of the measured wells")
     if not plan.criteria:
         raise ValueError("Specify at least one expected outcome to check")
     values = [criterion.target for criterion in plan.criteria]

@@ -24,7 +24,8 @@ def check_result(log: str, plan: ExperimentPlan) -> dict:
     if not all(map(finite_number, readings.values())):
         raise ValueError("Readings must all be finite numbers")
 
-    metrics = {"mean_od": mean(readings.values()), "max_od": max(readings.values())}
+    mean_wells = plan.mean_wells or read.wells
+    metrics = {"mean_od": mean(readings[well] for well in mean_wells), "max_od": max(readings.values())}
     checks = [
         {
             **rule.model_dump(),
@@ -55,6 +56,7 @@ def check_result(log: str, plan: ExperimentPlan) -> dict:
         "plate": barcode,
         "wavelength_nm": read.wavelength_nm,
         "wells": read.wells,
+        "mean_wells": mean_wells,
         "metrics": metrics,
         "criteria": checks,
         "above_threshold": flagged,

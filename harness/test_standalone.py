@@ -48,6 +48,23 @@ class StandaloneTest(unittest.TestCase):
             read_phase = next(workflow.rglob("phase_02_read.py")).read_text()
             self.assertIn("Move the plate from the BioShake", read_phase)
 
+    def test_two_mixes_and_subset_mean(self):
+        plan = self.plan(mix=True, wells=["A1", "E1"])
+        plan.actions.insert(1, Mix(kind="mix", rpm=300, duration_s=32))
+        plan.mean_wells = ["A1"]
+        with tempfile.TemporaryDirectory() as folder:
+            workflow = generate(Path(folder), "w00-experiment-demo", "Demo", plan)
+            phase = next(workflow.rglob("phase_01_mix.py")).read_text()
+            self.assertLess(phase.index("rpm=500, duration_s=60"), phase.index("rpm=300, duration_s=32"))
+        result = {
+            "protocol": "OPTICAL", "plate": "TEST", "wavelength_nm": 492,
+            "readings": {"A1": 0.001, "E1": 0.005}, "mean": 0.001, "max": 0.005, "passed": True,
+        }
+        report = check_result("RESULT " + json.dumps(result), plan)
+        self.assertTrue(report["result_consistent"])
+        self.assertEqual(report["mean_wells"], ["A1"])
+        self.assertEqual(report["metrics"]["max_od"], 0.005)
+
     def test_invalid_wavelength_is_rejected_offline(self):
         with self.assertRaisesRegex(ValueError, "500 nm is unsupported"):
             validate(self.plan(wavelength=500))

@@ -18,6 +18,11 @@ runs on a device on your laptop. The same address in a browser shows the platfor
 - The UniteLabs docs: [docs.unitelabs.io](https://docs.unitelabs.io). Agents can read them through the docs MCP
   server, `https://docs.unitelabs.io/mcp`.
 
+## Standalone experiment agent
+
+Use the [agent README](harness/README.md) to turn a text or Markdown experiment
+request into a UniteLabs run and a result report.
+
 ## Prerequisites
 
 - git, and an account on a git host (GitHub or GitLab) for your team's repository
