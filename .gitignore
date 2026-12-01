@@ -230,3 +230,7 @@ shared/src/shared/_event.py
 # Written by @workflow at run time
 */context.json
 context.json
+
+# Standalone experiment harness jobs and generated workflow packages
+/.lab-runs/
+/w00-experiment-*/
