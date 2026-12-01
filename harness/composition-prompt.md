@@ -46,8 +46,12 @@ Available actions, with exact argument keys:
 - form: prompt, fields, label. fields maps exact field names to "text",
   "number", "boolean", or a JSON array of choice strings. Adds an audit entry
   to operator_steps with step = label, asked_at, answered_at and answer.
-  A confirmation form uses {"confirmed":"boolean"}. The next step must check
-  confirmation when it controls a movement or other action.
+  Use for user-entered values. A boolean form is still a user-entered value and
+  may be false.
+- confirm: prompt, label. Executes the SDK's operator_confirm() pause and
+  automatically records the fixed answer {"confirmed": true} in operator_steps.
+  Use this only for a confirmation pause with no user-entered data. When the
+  confirmation controls a movement or other action, check the returned value.
 - mix: rpm (integer from 100 to 2500), duration_s (positive integer).
   Operator puts the plate on the BioShake if needed before mixing. The mix
   step secures and releases the clamp.
@@ -117,9 +121,9 @@ Use the action set syntax above, never a top-level set key. The finish body is
 already the RESULT object: do not wrap it in another RESULT key. For device
 reads, retract after confirmed loading and extend before asking for removal.
 Use only named input fields required by the protocol. Add operator forms only
-for requested operator inputs/actions or information unavailable from device
-observations. Do not add forms to reconfirm a completed robot_move or
-manual_move. Guard the repeat node with an if when the
+for requested user-entered values or information unavailable from device
+observations. Use confirm for fixed operator_confirm() pauses. Guard the repeat
+node with an if when the
 first attempt took place outside it. A repeat unconditionally tries its body
 once. Keep input fields in the appropriate form only, especially on retries.
 
@@ -139,7 +143,14 @@ only; it must not skip or reorder earlier unconditional actions. Introduce
 phase boundaries at stable checkpoints when practical. Pass named results
 across phases rather than duplicating a long sequence in both branches.
 
-For a retry that updates the latest accepted data, save the first form under
-one name and write the retry form to the same name. The name then exists
-whether the retry branch executes or is skipped. Use a separate accumulated
+For a retry that updates the latest accepted data, keep the initial form if it
+contains other values needed later. Before the retry branch, initialize a
+latest-value object from the first answer with `set`; save each retry form to
+that same name. This makes every referenced field available whether the retry
+branch executes or is skipped. Example: after a form saved as `initial` with a
+`ready` field, initialize `latest` with
+`{"action":"set","args":{"value":{"ready":{"$ref":"initial.ready"}}},"save":"latest"}`.
+Retry forms then save to `latest`, and all later checks use `latest.ready`.
+When every form has the same fields and all prior values can be replaced, the
+first form and retries may save to the same name. Use a separate accumulated
 list when all attempts need to be reported.

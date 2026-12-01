@@ -59,6 +59,40 @@ class ComposedPlanTest(unittest.TestCase):
         self.assertTrue(check(log, actions)["result_consistent"])
         self.assertFalse(check(log.replace("null", "28"), actions)["result_consistent"])
 
+    def test_operator_confirm_records_fixed_true_answer(self):
+        actions = plan(
+            action("confirm", prompt="Load the plate, then confirm.", label="load plate"),
+            {"finish": {"operator_steps": {"$ref": "operator_steps"}}},
+        )
+        validate(actions)
+        audit = {
+            "step": "load plate", "asked_at": "2026-12-01T10:00:00Z",
+            "answered_at": "2026-12-01T10:00:10Z", "answer": {"confirmed": True},
+        }
+        event = {
+            "action": "confirm", "args": {"prompt": "Load the plate, then confirm.", "label": "load plate"},
+            "output": {"confirmed": True}, "audit": audit,
+        }
+        log = "OBSERVATION " + json.dumps(event) + '\nRESULT ' + json.dumps({"operator_steps": [audit]})
+        self.assertTrue(check(log, actions)["result_consistent"])
+        bad = log.replace('"confirmed": true', '"confirmed": false')
+        with self.assertRaisesRegex(ValueError, "must record"):
+            check(bad, actions)
+
+    def test_retry_value_is_initialized_when_retry_branch_is_skipped(self):
+        actions = plan(
+            action("form", "initial", fields={"ready": "boolean"}, label="initial", prompt="Ready?"),
+            action("set", "latest", value={"ready": {"$ref": "initial.ready"}}),
+            {"if": {"$fn": "not", "args": [{"$ref": "initial.ready"}]}, "then": [
+                {"repeat": 2, "until": {"$ref": "latest.ready"}, "do": [
+                    action("form", "latest", fields={"ready": "boolean"}, label="retry", prompt="Ready now?")
+                ]}
+            ], "else": []},
+            {"if": {"$fn": "not", "args": [{"$ref": "latest.ready"}]},
+             "then": [{"finish": {"stopped": True}}], "else": [{"finish": {"stopped": False}}]},
+        )
+        validate(actions)
+
     def test_reading_namespace_is_normalized_before_validation(self):
         actions = plan(
             action("read", "od_map", wells=["A1"], wavelength_nm=492),

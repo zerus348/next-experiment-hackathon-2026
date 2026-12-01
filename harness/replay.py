@@ -34,10 +34,12 @@ def replay(nodes, data, events):
                 if "args" in event and not equal(event["args"], args):
                     raise ValueError(f"Observed arguments differ for {action}")
                 value = event["output"]
-                if action == "form":
+                if action in ("form", "confirm"):
                     audit = event["audit"]
                     if audit["step"] != args["label"] or audit["answer"] != value:
                         raise ValueError("Operator observation does not match the plan")
+                    if action == "confirm" and value != {"confirmed": True}:
+                        raise ValueError("Confirmation observation must record {\"confirmed\": true}")
                     data["operator_steps"].append(audit)
                 if action in ("extend", "retract"):
                     audit = event["audit"]

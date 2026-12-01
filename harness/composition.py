@@ -43,6 +43,7 @@ class PlanReview(BaseModel):
 ACTION_ARGS = {
     **DEVICE_ACTIONS,
     "form": {"prompt", "fields", "label"},
+    "confirm": {"prompt", "label"},
     "mix": {"rpm", "duration_s"},
     "extend": set(),
     "retract": set(),
@@ -125,6 +126,10 @@ def validate_action(node, names, carriers):
         if any(not isinstance(arguments[key], str) or not arguments[key].strip()
                for key in ("prompt", "label", "description") if key in arguments):
             raise ValueError("Forms need a nonempty prompt, audit label and optional description")
+    if action == "confirm":
+        if any(not isinstance(arguments[key], str) or not arguments[key].strip()
+               for key in ("prompt", "label")):
+            raise ValueError("Confirm actions need a nonempty prompt and audit label")
     if action == "mix":
         rpm, seconds = arguments["rpm"], arguments["duration_s"]
         if type(rpm) is not int or not 100 <= rpm <= 2500 or type(seconds) is not int or not 1 <= seconds <= 999999:

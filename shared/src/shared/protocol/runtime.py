@@ -14,7 +14,7 @@ from shared.protocol.workcell import perform_device, require
 from shared.protocol.workcell_spec import DEVICE_ACTIONS, WELL_IDS
 from shared.steps.bioshake import mix_plate
 from shared.steps.reader import extend_carrier, read_plate_absorbance, retract_carrier
-from shared.utils.operator_input import ask_operator
+from shared.utils.operator_input import ask_operator, operator_confirm
 
 FORM_TYPES = {"text": str, "number": float, "boolean": bool}
 
@@ -22,6 +22,15 @@ FORM_TYPES = {"text": str, "number": float, "boolean": bool}
 async def perform(action, args, data):
     if action in DEVICE_ACTIONS:
         return await perform_device(action, args, data)
+    if action == "confirm":
+        asked = datetime.now(timezone.utc).isoformat()
+        await operator_confirm(args["prompt"])
+        result = {"confirmed": True}
+        data["operator_steps"].append({
+            "step": args["label"], "asked_at": asked,
+            "answered_at": datetime.now(timezone.utc).isoformat(), "answer": result,
+        })
+        return result
     if action == "form":
         fields = {
             key: (Literal[tuple(spec)] if isinstance(spec, list) else FORM_TYPES[spec], ...)
@@ -71,7 +80,7 @@ async def run_nodes(nodes, data):
             value = await perform(action, args, data)
             if action not in ("set", "append"):
                 event = {"action": action, "args": args, "output": value}
-                if action == "form":
+                if action in ("form", "confirm"):
                     event["audit"] = data["operator_steps"][-1]
                 if action in ("extend", "retract"):
                     event["audit"] = data["carrier"][-1]

@@ -60,6 +60,8 @@ def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: Usa
             "A successful robot_move or manual_move is itself evidence that the transfer happened; do not require "
             "a second operator form to confirm it. A manual_move includes the operator confirmation in its own "
             "action. "
+            "A `confirm` action represents the SDK's `operator_confirm()` pause and always records the fixed "
+            "answer {\"confirmed\": true}; it is distinct from a boolean field in a user-entered `form`. "
             "Treat placement at an explicitly specified terminal output location as the completed unload boundary. "
             "Do not require a further operator action after that placement unless the request explicitly asks for it. "
             "Plan runtime semantics: `all_wells` is initialized to all 96 A1-H12 well IDs. "
