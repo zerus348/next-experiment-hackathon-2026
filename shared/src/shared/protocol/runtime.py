@@ -67,6 +67,9 @@ async def perform(action, args, data):
     if action == "wait":
         await asyncio.sleep(args["seconds"])
         return None
+    if action == "log":
+        getattr(get_logger(), args["level"])(args["message"])
+        return {"level": args["level"], "message": args["message"]}
     if action in ("set", "append"):
         return args["value"]
     raise ValueError(f"Unknown action: {action}")

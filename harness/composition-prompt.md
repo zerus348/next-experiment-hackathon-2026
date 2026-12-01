@@ -65,6 +65,10 @@ Available actions, with exact argument keys:
   If saved as od_map use {"$ref":"od_map"}, not od_map.readings. Emit every read required by
   the experiment, including repeated reads and explicit pauses.
 - wait: seconds (integer 0..3600).
+- log: message, level (`info`, `warning`, or `error`). Writes the message to
+  the workflow log and records the log event for result replay. Use it when the
+  protocol explicitly requires a reason or status to be logged. A log message
+  does not add fields to the RESULT object.
 - set: value. Store in save, e.g. a well selection in a branch.
 - append: value. Append to an array initialized earlier with set and named
   in save. Copies of values should be captured before assigning new values.
@@ -92,7 +96,9 @@ literal. Track each plate with a stable identifier distinct from its barcode.
   the door must be closed. Supply weights from the accepted measuring form
   and the literal balance tolerance specified in the request. Returns spin values with
   max_cycles_acknowledged, which the driver determines from the observed
-  device response. The driver retries only a rejected start due to max cycles.
+  device response. The driver acknowledges, warns and retries only a rejected
+  start due to MaxCyclesPassedError. Other errors are logged and propagated;
+  the run stops at that action and later actions do not execute.
 - robot_home: {}; robot_move: plate, source, destination. Home before the first
   robot move. The arm can visit IN_1, IN_2, OUT_1, OUT_2, BIOSHAKE, READER and
   VSPIN_LOADER using the team's existing teach points. The reader carrier must

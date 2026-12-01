@@ -74,6 +74,12 @@ def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: Usa
             "manually append or reconstruct their entries. A `read` output is the complete well-to-value map. "
             "The runtime enforces device and workcell interlocks before executing actions. Do not report any "
             "of these runtime-provided behaviors as missing just because no explicit plan step creates them. "
+            "The `hettich_spin` workcell action calls a shared driver that acknowledges MaxCyclesPassedError, "
+            "logs a warning and retries the rejected start once. Any other Hettich error is logged and propagated, "
+            "so the run stops at that action and no later plan actions execute. The plan validator requires the "
+            "Hettich door to be closed before a spin. Do not require plan nodes to implement this runtime recovery. "
+            "A `log` action writes the requested message to the run log; this satisfies a logging requirement and "
+            "does not require duplicating the message in the RESULT object unless requested. "
             "Do not modify the plan."
         ),
         input=json.dumps({"request": request, "plan": plan}),

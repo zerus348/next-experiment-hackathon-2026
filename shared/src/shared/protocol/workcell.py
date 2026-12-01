@@ -61,6 +61,7 @@ async def perform_balanced_spin(settings):
         # SDK 0.23 preserves the connector's defined error identifier.
         identifier = getattr(error, "identifier", "") or ""
         if identifier.rsplit("/", 1)[-1] != "MaxCyclesPassedError" and type(error).__name__ != "MaxCyclesPassedError":
+            get_logger().error(f"Hettich spin failed; stopping without further device actions: {error}")
             raise
         get_logger().warning("Hettich rejected the start at its cycle limit; acknowledging and retrying once")
         await acknowledge_hettich_cycles()

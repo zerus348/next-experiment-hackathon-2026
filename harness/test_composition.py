@@ -93,6 +93,20 @@ class ComposedPlanTest(unittest.TestCase):
         )
         validate(actions)
 
+    def test_log_action_records_a_reason_without_changing_result_contract(self):
+        message = "The third weighing remained outside the balance tolerance; no spin was started."
+        actions = plan(
+            action("log", message=message, level="warning"),
+            {"finish": {"protocol": "sample", "spin": None}},
+        )
+        validate(actions)
+        event = {
+            "action": "log", "args": {"message": message, "level": "warning"},
+            "output": {"message": message, "level": "warning"},
+        }
+        log = "OBSERVATION " + json.dumps(event) + '\nRESULT ' + json.dumps({"protocol": "sample", "spin": None})
+        self.assertTrue(check(log, actions)["result_consistent"])
+
     def test_reading_namespace_is_normalized_before_validation(self):
         actions = plan(
             action("read", "od_map", wells=["A1"], wavelength_nm=492),

@@ -49,6 +49,7 @@ ACTION_ARGS = {
     "retract": set(),
     "read": {"wells", "wavelength_nm"},
     "wait": {"seconds"},
+    "log": {"message", "level"},
     "set": {"value"},
     "append": {"value"},
 }
@@ -138,6 +139,11 @@ def validate_action(node, names, carriers):
         seconds = arguments["seconds"]
         if type(seconds) is not int or not 0 <= seconds <= 3600:
             raise ValueError("Wait must be between 0 and 3600 seconds")
+    if action == "log":
+        if not isinstance(arguments["message"], str) or not arguments["message"].strip():
+            raise ValueError("Log actions need a nonempty message")
+        if not isinstance(arguments["level"], str) or arguments["level"] not in {"info", "warning", "error"}:
+            raise ValueError("Log level must be info, warning or error")
     if action == "extend":
         if carriers != {"retracted"}:
             raise ValueError("Extend requires a retracted reader carrier")
