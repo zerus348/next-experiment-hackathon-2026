@@ -307,7 +307,7 @@ def main() -> int:
     for command in ("prepare", "execute"):
         planner = commands.add_parser(command)
         planner.add_argument("source", help="Path to an experiment description or - for stdin")
-        planner.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-5-mini"))
+        planner.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-6-luna"))
         planner.add_argument("--display-name")
         planner.add_argument("--level", type=int, choices=range(1, 9))
         planner.add_argument("--key-owner", default="")
