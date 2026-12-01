@@ -3,37 +3,19 @@
 import argparse
 import json
 import math
-import re
 from pathlib import Path
 from statistics import mean
 
+if __package__ in (None, ""):
+    from result_log import finite_number, parse_result
+else:
+    from .result_log import finite_number, parse_result
+
 CONTRACT = Path(__file__).parent / "contracts" / "wash-check.json"
-RESULT_LINE = re.compile(r"^(?:\d{2}:\d{2}:\d{2}Z\s+)?RESULT (.+)$", re.MULTILINE)
-
-
-def unique_object(pairs: list[tuple]) -> dict:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
-
-
-def finite_number(value: object) -> bool:
-    try:
-        return type(value) in (float, int) and math.isfinite(value)
-    except OverflowError:
-        return False
 
 
 def verify(text: str, contract: dict) -> dict:
-    results = RESULT_LINE.findall(text)
-    if len(results) != 1:
-        raise ValueError(f"Expected one RESULT line, found {len(results)}")
-    result = json.loads(results[0], object_pairs_hook=unique_object)
-    if not isinstance(result, dict):
-        raise ValueError("RESULT must be a JSON object")
+    result = parse_result(text)
     if result.get("protocol") != contract["protocol"]:
         raise ValueError("Unexpected protocol")
     if result.get("wavelength_nm") != contract["wavelength_nm"]:
