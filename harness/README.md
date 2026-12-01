@@ -18,7 +18,7 @@ test -f .env || cp .env.example .env
 Set `TEAM_NAME` and `DEVICE_SET` to your team assignment, `CLIENT_SECRET` to
 the event platform secret, and `OPENAI_API_KEY` to your event key. The template
 contains the platform and authentication URLs. Keep `.env` local. The agent
-defaults to `gpt-5-mini`. Use `--model` or `OPENAI_MODEL` to select another model
+defaults to `gpt-6-luna`. Use `--model` or `OPENAI_MODEL` to select another model
 that supports JSON mode in the Responses API.
 
 ## Describe and prepare an experiment
