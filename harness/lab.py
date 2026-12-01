@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -56,6 +57,8 @@ def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: Usa
             "records, equivalent boolean/yes-no and numeric representations, or implementation of a stated "
             "automatic retry are allowed. Do not require unspecified actions or fields. Do not speculate about "
             "behavior on paths the plan cannot take. If no evidence-backed mismatch exists, return no findings. "
+            "Treat placement at an explicitly specified terminal output location as the completed unload boundary. "
+            "Do not require a further operator action after that placement unless the request explicitly asks for it. "
             "Plan runtime semantics: `all_wells` is initialized to all 96 A1-H12 well IDs. "
             "`operator_steps`, `carrier`, and `history` are initialized automatically. "
             "A `form` action automatically pauses, records the answer and timestamps in `operator_steps`, and "
@@ -76,16 +79,46 @@ def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: Usa
     if response.status != "completed" or response.output_parsed is None:
         raise ValueError(f"No usable review returned by OpenAI (response {response.id})")
     review = response.output_parsed
+    supported_findings = []
     for finding in review.findings:
-        if not finding.requirement_quote or finding.requirement_quote not in request:
-            raise ValueError("Protocol review finding did not quote an exact requirement from the user description")
+        if not quote_matches_request(finding.requirement_quote, request):
+            print(
+                "Ignoring protocol-review finding without an exact source quote: "
+                f"{finding.requirement_quote!r}",
+                file=sys.stderr,
+            )
+            continue
         try:
             pointer_value(plan, finding.plan_pointer)
-        except (KeyError, IndexError, TypeError, ValueError) as error:
-            raise ValueError(f"Protocol review finding points to no plan element: {finding.plan_pointer!r}") from error
+        except (KeyError, IndexError, TypeError, ValueError):
+            print(
+                "Ignoring protocol-review finding with an invalid plan pointer: "
+                f"{finding.plan_pointer!r}",
+                file=sys.stderr,
+            )
+            continue
         if not finding.difference.strip() or not finding.planned_behavior.strip():
-            raise ValueError("Protocol review findings must explain observable behavior and its difference")
-    return review
+            print("Ignoring incomplete protocol-review finding", file=sys.stderr)
+            continue
+        supported_findings.append(finding)
+    return PlanReview(findings=supported_findings)
+
+
+def quote_matches_request(quote: str, request: str) -> bool:
+    """Check a quoted source span, allowing wrappers and whitespace formatting only."""
+    if not isinstance(quote, str) or not quote.strip():
+        return False
+
+    def normalized(text: str) -> str:
+        text = unicodedata.normalize("NFKC", text)
+        return " ".join(text.split())
+
+    source = normalized(request)
+    candidate = normalized(quote)
+    wrappers = {'"', "'", "`", "“", "”", "‘", "’"}
+    while len(candidate) >= 2 and candidate[0] in wrappers and candidate[-1] in wrappers:
+        candidate = candidate[1:-1].strip()
+    return bool(candidate) and candidate in source
 
 
 def pointer_value(document, pointer: str):

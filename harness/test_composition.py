@@ -23,6 +23,28 @@ def action(kind, save=None, **args):
 
 
 class ComposedPlanTest(unittest.TestCase):
+    def test_quote_check_accepts_wrapped_source_quotes(self):
+        self.assertTrue(lab.quote_matches_request(
+            "‘unloads it at the end’", "The operator unloads it at the end after processing."
+        ))
+
+    def test_protocol_review_ignores_paraphrased_requirements(self):
+        request = "Put P1 on OUT_1 and CW on OUT_2."
+        finding = PlanReviewFinding(
+            requirement_quote="unloads it at the end",
+            plan_pointer="/phases/0/steps/0",
+            planned_behavior="No operator unload is requested.",
+            difference="The plan omits an operator action.",
+        )
+        client = Mock()
+        client.responses.parse.return_value = SimpleNamespace(
+            status="completed", output_parsed=PlanReview(findings=[finding])
+        )
+        request_plan = plan({"finish": {"history": {"$ref": "history"}}})
+        with patch.object(lab, "UsageLog"):
+            review = lab.review_plan(client, "fixture", request, request_plan, Mock())
+        self.assertEqual(review.findings, [])
+
     def test_branch_from_typed_operator_value(self):
         actions = plan(
             action("form", "answer", fields={"allow": "boolean"}, label="approval", prompt="Proceed?"),
