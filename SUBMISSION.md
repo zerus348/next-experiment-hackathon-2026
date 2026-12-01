@@ -9,9 +9,9 @@ Device set: <DEVICE_SET>
 
 | Level | Workflow slug | ID of a completed run |
 |---|---|---|
-| 1 | w00-experiment-d7920c56f33e | 2af8a742-9078-4149-9895-41fa088f7168 |
+| 1 | w00-experiment-8bf88276c4a3 | 4adafd8c-6bc7-4cb0-a33d-c56bf7d96e36 |
 | 2 | | |
-| 3 | | |
+| 3 | w00-experiment-7b4d7bf2df88 | bb6dfcb5-d845-47ec-bff1-08e7cdb25943 |
 | 4 | | |
 | 5 | | |
 | 6 | | |
@@ -22,9 +22,9 @@ Device set: <DEVICE_SET>
 
 | Level | Platform run ID | Started (UTC) | Files |
 |---|---|---|---|
-| 1 | 2af8a742-9078-4149-9895-41fa088f7168 | 2026-12-01T13:22:55Z | `timed-runs/level-1/usage.json`, `timed-runs/level-1/transcript.jsonl` |
+| 1 | 4adafd8c-6bc7-4cb0-a33d-c56bf7d96e36 | 2026-12-01T14:23:29Z | `.lab-runs/8bf88276c4a3/usage.json`, `.lab-runs/8bf88276c4a3/planner-response.json`, `.lab-runs/8bf88276c4a3/run.log` |
 | 2 | | | |
-| 3 | | | |
+| 3 | bb6dfcb5-d845-47ec-bff1-08e7cdb25943 | 2026-12-01T14:32:01Z | `.lab-runs/7b4d7bf2df88/usage.json`, `.lab-runs/7b4d7bf2df88/planner-response.json`, `.lab-runs/7b4d7bf2df88/run.log` |
 | 4 | | | |
 | 5 | | | |
 | 6 | | | |
@@ -46,3 +46,9 @@ If you built your own challenge: what it is, where it is in this repository, and
 ## Notes for the judges (optional)
 
 Anything the judges should know: a known problem, a decision you made where a protocol is unclear.
+
+The tables use the latest completed platform runs recorded in `.lab-runs/`, including its `OLD/` archive. Levels 2, 4, and 5 have attempts but no recorded completed platform run; no attempts for Levels 6–8 were found.
+
+The selected Level 1 run completed, but its report records `experiment_passed: false`. The selected Level 3 report records `result_consistent: true` and `experiment_passed: null`.
+
+Timed-run start times come from each run's `usage.json`. The listed files are the existing local evidence; neither selected run has a `transcript.jsonl`, and the `timed-runs/level-N/` handover directories have not been prepared.
