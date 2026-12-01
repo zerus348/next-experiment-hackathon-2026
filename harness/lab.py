@@ -56,6 +56,16 @@ def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: Usa
             "records, equivalent boolean/yes-no and numeric representations, or implementation of a stated "
             "automatic retry are allowed. Do not require unspecified actions or fields. Do not speculate about "
             "behavior on paths the plan cannot take. If no evidence-backed mismatch exists, return no findings. "
+            "Plan runtime semantics: `all_wells` is initialized to all 96 A1-H12 well IDs. "
+            "`operator_steps`, `carrier`, and `history` are initialized automatically. "
+            "A `form` action automatically pauses, records the answer and timestamps in `operator_steps`, and "
+            "returns the typed form values. `extend` and `retract` automatically append timestamped commands to "
+            "`carrier`. Every workcell transfer action automatically appends its observed transfer and timestamp "
+            "to `history`. A reference to `all_wells` resolves to the complete well set. These built-in arrays "
+            "are complete when referenced in a result; the plan must not "
+            "manually append or reconstruct their entries. A `read` output is the complete well-to-value map. "
+            "The runtime enforces device and workcell interlocks before executing actions. Do not report any "
+            "of these runtime-provided behaviors as missing just because no explicit plan step creates them. "
             "Do not modify the plan."
         ),
         input=json.dumps({"request": request, "plan": plan}),
