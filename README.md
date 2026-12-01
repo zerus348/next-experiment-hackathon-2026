@@ -20,8 +20,49 @@ runs on a device on your laptop. The same address in a browser shows the platfor
 
 ## Standalone experiment agent
 
-Use the [agent README](harness/README.md) to turn a text or Markdown experiment
-request into a UniteLabs run and a result report.
+Run these commands from the repository root with `uv` installed. Create `.env`
+from `.env.example` and set your event `OPENAI_API_KEY`, `CLIENT_SECRET`,
+`TEAM_NAME`, and `DEVICE_SET`.
+
+
+To plan and run interactively in one terminal session, use:
+
+```sh
+uv run harness/lab.py execute challenges/level-1-wash-check.md --display-name "Wash check CLI demo"
+```
+
+The agent shows the plan and acceptance criteria, starts the run, and asks for
+the barcode or confirmation at each operator pause. Press Enter on an empty
+prompt to leave the saved run paused.
+
+The commands below show the separate steps and can be used to continue a saved job.
+
+```sh
+uv run harness/lab.py prepare challenges/level-1-wash-check.md \
+  --display-name "Wash check CLI demo"
+
+# Use the job ID printed by prepare.
+JOB='replace-with-the-job-id'
+uv run harness/lab.py run "$JOB"
+```
+
+For this example, wait for each operator prompt, perform the indicated action,
+and then submit the corresponding answer:
+
+```sh
+# Load the BioShake.
+uv run harness/lab.py resume "$JOB" --data '{"confirmed":true}'
+
+# Transfer the plate to the reader and enter its barcode.
+uv run harness/lab.py resume "$JOB" --data '{"barcode":"DEMO-001"}'
+
+# Remove the plate from the reader.
+uv run harness/lab.py resume "$JOB" --data '{"confirmed":true}'
+```
+
+Find the result in `.lab-runs/$JOB/report.json`. To run your own experiment,
+pass your text or Markdown file to `prepare`. See the [agent README](harness/README.md)
+for stdin input, supported device actions, and run recovery.
 
 ## Prerequisites
 

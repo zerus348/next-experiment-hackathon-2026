@@ -47,6 +47,17 @@ prints `needs_input`, add the requested detail to the description and prepare
 again. An `unsupported` response means the request is outside the current
 device catalog and has no deployable plan.
 
+
+To plan and run interactively in one terminal session, use:
+
+```sh
+uv run harness/lab.py execute challenges/level-1-wash-check.md --display-name "Wash check CLI demo"
+```
+
+The agent shows the plan and acceptance criteria, starts the run, and asks for
+the barcode or confirmation at each operator pause. Press Enter on an empty
+prompt to leave the saved run paused.
+
 ## Start and resume the run
 
 Set `JOB` to the ID you copied, then start the workflow:
