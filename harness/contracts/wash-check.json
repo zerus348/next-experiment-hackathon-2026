@@ -1,7 +1,0 @@
-{
-  "protocol": "L1",
-  "wavelength_nm": 492,
-  "well_rows": "ABCDEFGH",
-  "well_columns": 12,
-  "blank_threshold_od": 0.005
-}

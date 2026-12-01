@@ -17,19 +17,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "shared/src"))
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from requests import RequestException
 
-from harness.check_result import check_result
-from harness.generate import generate
-from harness.plan import ExperimentPlan, Load, LoadShaker, Mix, PlanningResponse, Read, validate
+from harness.composition import ACTION_ARGS, PlanReview, PlanReviewFinding, PlanningReply, generate, normalize_read_references, validate
+from harness.replay import check as check_composed_result
 from scripts.run import Api, TERMINAL, WAITING, describe_fields, display_name, follow, logs_after, pending_input
 from scripts.usage_log import UsageLog
 
 JOBS = ROOT / ".lab-runs"
-PROMPT = Path(__file__).with_name("experiment-prompt.md")
+PROMPT = Path(__file__).with_name("composition-prompt.md")
 JOB_ID = re.compile(r"[0-9a-f]{12}")
 
 
@@ -37,6 +37,58 @@ def write_json(path: Path, data: dict) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
     temporary.replace(path)
+
+
+def review_plan(client: OpenAI, model: str, request: str, plan: dict, usage: UsageLog) -> PlanReview:
+    """Find evidence-backed differences between a request and the validated plan."""
+    response = client.responses.parse(
+        model=model,
+        instructions=(
+            "Compare the user's experiment description with the executable plan. Return a finding only for a "
+            "clear, material mismatch in an explicitly requested action, order, parameter, operator input, "
+            "branch, measurement, calculation, safety condition, or result field. For every finding, quote the "
+            "short exact substring from the user description that establishes the requirement, give the JSON "
+            "Pointer (RFC 6901) to the relevant plan element (empty string means the whole plan), summarize the "
+            "observable planned behavior, and explain the concrete difference. A finding is invalid unless its "
+            "requirement_quote occurs verbatim in the user description and the pointer identifies an existing "
+            "plan element. Do not treat implementation details or representation as mismatches: internal driver "
+            "arguments, calculations needed to execute stated checks, interlocks, inventory tracking, audit "
+            "records, equivalent boolean/yes-no and numeric representations, or implementation of a stated "
+            "automatic retry are allowed. Do not require unspecified actions or fields. Do not speculate about "
+            "behavior on paths the plan cannot take. If no evidence-backed mismatch exists, return no findings. "
+            "Do not modify the plan."
+        ),
+        input=json.dumps({"request": request, "plan": plan}),
+        text_format=PlanReview,
+        store=False,
+    )
+    usage.record(response)
+    if response.status != "completed" or response.output_parsed is None:
+        raise ValueError(f"No usable review returned by OpenAI (response {response.id})")
+    review = response.output_parsed
+    for finding in review.findings:
+        if not finding.requirement_quote or finding.requirement_quote not in request:
+            raise ValueError("Protocol review finding did not quote an exact requirement from the user description")
+        try:
+            pointer_value(plan, finding.plan_pointer)
+        except (KeyError, IndexError, TypeError, ValueError) as error:
+            raise ValueError(f"Protocol review finding points to no plan element: {finding.plan_pointer!r}") from error
+        if not finding.difference.strip() or not finding.planned_behavior.strip():
+            raise ValueError("Protocol review findings must explain observable behavior and its difference")
+    return review
+
+
+def pointer_value(document, pointer: str):
+    """Resolve an RFC 6901 JSON Pointer and return the referenced value."""
+    if pointer == "":
+        return document
+    if not pointer.startswith("/"):
+        raise ValueError("A JSON Pointer must be empty or start with '/'")
+    value = document
+    for token in pointer[1:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        value = value[int(token)] if isinstance(value, list) else value[token]
+    return value
 
 
 def prepare(args) -> str | None:
@@ -50,58 +102,68 @@ def prepare(args) -> str | None:
     job.mkdir(parents=True)
     (job / "request.md").write_text(text)
     model = args.model
-    usage = UsageLog(job / "usage.json", args.level, model, args.key_owner)
-    response = OpenAI().responses.parse(
-        model=model,
-        instructions=PROMPT.read_text(),
-        input=text,
-        text_format=PlanningResponse,
-        store=False,
-    )
-    usage.record(response)
-    answer = response.output_parsed
-    if response.status != "completed" or answer is None:
-        raise ValueError(f"No usable plan returned by OpenAI (response {response.id}). Job: {job_id}")
-    write_json(job / "planner-response.json", answer.model_dump())
-    if answer.status != "ready" or answer.plan is None:
-        print(f"{answer.status}: {answer.message}\nJob: {job_id}")
-        return None
-    read = validate(answer.plan)
+    usage = UsageLog(job / "usage.json", model, args.key_owner)
+    messages = [{"role": "user", "content": text}]
+    client = OpenAI()
+    for attempt in range(3):
+        response = client.responses.create(
+            model=model,
+            instructions=PROMPT.read_text() + "\nAction argument names: "
+            + json.dumps({action: sorted(keys) for action, keys in ACTION_ARGS.items()}),
+            input=messages,
+            text={"format": {"type": "json_object"}},
+            store=False,
+        )
+        usage.record(response)
+        if response.status != "completed" or not response.output_text:
+            raise ValueError(f"No usable plan returned by OpenAI (response {response.id}). Job: {job_id}")
+        try:
+            answer = PlanningReply.model_validate_json(response.output_text)
+            write_json(job / "planner-response.json", answer.model_dump())
+            if answer.status != "ready" or answer.plan is None:
+                print(f"{answer.status}: {answer.message}\nJob: {job_id}")
+                return None
+            plan = normalize_read_references(answer.plan)
+            validate(plan)
+            review = review_plan(client, model, text, plan, usage)
+            write_json(job / "planner-review.json", review.model_dump())
+            if review.findings:
+                details = "; ".join(
+                    f"{item.difference} (requirement {item.requirement_quote!r}; plan {item.plan_pointer or '/'})"
+                    for item in review.findings
+                )
+                raise ValueError("Protocol review: " + details)
+        except (ValueError, KeyError, TypeError) as error:
+            if attempt == 2:
+                raise ValueError(f"Plan validation failed for job {job_id}: {error}") from error
+            print(f"Repairing plan: {error}", file=sys.stderr)
+            messages.extend([
+                {"role": "assistant", "content": response.output_text},
+                {"role": "user", "content": f"Fix this validation error and return the full corrected JSON plan: {error}"},
+            ])
+        else:
+            break
     slug = f"w00-experiment-{job_id}"
     name = args.display_name or f"Experiment {job_id}"
     if not name.strip() or any(ord(char) < 32 or ord(char) == 127 for char in name):
         raise ValueError("The display name must be nonempty and on one line")
-    if re.fullmatch(r"Level [1-8]", name):
-        ensure_benchmark_name_available(name)
-    generate(ROOT, slug, name, answer.plan)
-    write_json(job / "plan.json", answer.plan.model_dump())
+    generate(ROOT, slug, name, plan)
+    write_json(job / "plan.json", plan)
     write_json(job / "state.json", {"slug": slug, "status": "PREPARED", "display_name": name})
-    print(f"Prepared {job_id}: {answer.plan.title}")
-    for number, action in enumerate(answer.plan.actions, start=1):
-        if isinstance(action, LoadShaker):
-            description = "Operator loads the BioShake"
-        elif isinstance(action, Mix):
-            description = f"Mix at {action.rpm} rpm for {action.duration_s} s"
-        elif isinstance(action, Load):
-            description = f"Operator loads the reader from {action.source} and enters the barcode"
-        elif isinstance(action, Read):
-            description = f"Read {len(read.wells)} well(s) at {read.wavelength_nm} nm"
-        else:
-            description = "Operator removes the plate and the carrier retracts"
-        print(f"{number}. {description}")
-    for rule in answer.plan.criteria:
-        print(f"Expected: {rule.metric} {rule.operator} {rule.target} OD")
+    print(f"Prepared {job_id}: {plan['title']}")
+    for number, phase in enumerate(plan["phases"], start=1):
+        print(f"{number}. {phase['name']}")
+        for node in phase["steps"]:
+            if "action" in node:
+                print(f"   {node['action']}")
+            elif "if" in node:
+                print(f"   if {json.dumps(node['if'])}")
+            elif "repeat" in node:
+                print(f"   repeat up to {node['repeat']} time(s)")
+            elif "finish" in node:
+                print(f"   result fields: {', '.join(node['finish'])}")
     print(f"Plan: {job / 'plan.json'}\nWorkflow: {ROOT / slug}")
     return job_id
-
-
-def ensure_benchmark_name_available(name: str) -> None:
-    import tomllib
-
-    for path in ROOT.glob("*/pyproject.toml"):
-        config = tomllib.loads(path.read_text())
-        if config.get("tool", {}).get("unitelabs", {}).get("workflow", {}).get("display_name") == name:
-            raise ValueError(f"{name} already exists in {path.parent.name}; use a fresh checkout for this benchmark")
 
 
 def find_owned_workflow(api: Api, slug: str) -> str:
@@ -141,6 +203,11 @@ def start_or_reconcile(api: Api, job: Path, state: dict) -> str:
         return state["run_id"]
     state_path = job / "state.json"
     if state["status"] == "PREPARED":
+        plan_path = job / "plan.json"
+        if plan_path.is_file():
+            plan = json.loads(plan_path.read_text())
+            if plan.get("version") == 2:
+                validate(plan)
         subprocess.run(uv_command("scripts/deploy.py", state["slug"]), cwd=ROOT, check=True)
         state["workflow_id"] = find_owned_workflow(api, state["slug"])
         state["run_name"] = f"harness-{job.name}"
@@ -174,17 +241,17 @@ def finish(api: Api, job: Path, state: dict) -> int:
     (job / "run.log").write_text(log)
     report = {"run_id": state["run_id"], "run_status": state["status"]}
     if state["status"] == "COMPLETED":
-        plan = ExperimentPlan.model_validate_json((job / "plan.json").read_text())
+        plan = json.loads((job / "plan.json").read_text())
         try:
-            report.update(check_result(log, plan))
-        except ValueError as error:
+            report.update(check_composed_result(log, plan))
+        except (ValueError, KeyError, TypeError) as error:
             report.update(result_consistent=False, experiment_passed=None, errors=[str(error)])
-        usage = UsageLog(job / "usage.json", 0, "", "")
+        usage = UsageLog(job / "usage.json", "", "")
         usage.finish(state["run_id"])
     else:
         report.update(result_consistent=None, experiment_passed=None)
     write_json(job / "report.json", report)
-    print(json.dumps({key: value for key, value in report.items() if key != "wells"}, indent=2))
+    print(json.dumps({key: value for key, value in report.items() if key not in {"wells", "result", "recomputed_result"}}, indent=2))
     print(f"Report: {job / 'report.json'}")
     return 0 if report["result_consistent"] else 1
 
@@ -215,25 +282,44 @@ def ask_for_operator(api: Api, run_id: str, stream) -> str | None:
 
     fields = schema.get("properties", {})
     print(f"Operator fields: {describe_fields(schema)}")
-    if set(fields) == {"barcode"}:
-        prompt = "Plate barcode (blank to leave the run paused): "
-    elif set(fields) == {"confirmed"}:
-        prompt = "Type yes after performing the requested action (blank to leave paused): "
-    else:
-        prompt = "Enter the operator input as JSON (blank to leave paused): "
+    payload = {}
+    definitions = schema.get("$defs", {})
+    for name, spec in fields.items():
+        ref = spec.get("$ref")
+        if ref:
+            spec = definitions[ref.rsplit("/", 1)[-1]]
+        choices = spec.get("enum") or ([spec["const"]] if "const" in spec else None)
+        kind = spec.get("type")
+        hint = " / ".join(choices) if choices else "yes/no" if kind == "boolean" else kind or "JSON"
+        while True:
+            print(f"{name} ({hint}; blank to leave paused): ", end="", flush=True)
+            value = stream.readline().strip()
+            if not value:
+                return None
+            try:
+                if choices:
+                    if value not in choices:
+                        raise ValueError(f"Choose one of: {hint}")
+                elif kind == "boolean":
+                    if value.lower() not in ("yes", "no"):
+                        raise ValueError("Type yes or no")
+                    value = value.lower() == "yes"
+                    if name == "confirmed" and not value:
+                        return None
+                elif kind in ("number", "integer"):
+                    from math import isfinite
 
-    while True:
-        print(prompt, end="", flush=True)
-        value = stream.readline().strip()
-        if not value:
-            return None
-        if set(fields) == {"barcode"}:
-            return json.dumps({"barcode": value})
-        if set(fields) != {"confirmed"}:
-            return value
-        if value.lower() == "yes":
-            return json.dumps({"confirmed": True})
-        print("Type yes to confirm the action, or press Enter to leave it pending.")
+                    value = int(value) if kind == "integer" else float(value)
+                    if not isfinite(value):
+                        raise ValueError("Enter a finite number")
+                elif kind != "string":
+                    value = json.loads(value)
+            except ValueError as error:
+                print(f"Invalid operator input: {error}")
+                continue
+            payload[name] = value
+            break
+    return json.dumps(payload)
 
 
 def follow_interactively(api: Api, job: Path, state: dict, stream) -> int:
@@ -309,7 +395,6 @@ def main() -> int:
         planner.add_argument("source", help="Path to an experiment description or - for stdin")
         planner.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-5-mini"))
         planner.add_argument("--display-name")
-        planner.add_argument("--level", type=int, choices=range(1, 9))
         planner.add_argument("--key-owner", default="")
     for command in ("run", "resume", "status"):
         sub = commands.add_parser(command)
@@ -319,10 +404,6 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command in ("prepare", "execute"):
-            if args.level is not None:
-                if args.display_name and args.display_name != f"Level {args.level}":
-                    raise ValueError("--level and --display-name disagree")
-                args.display_name = f"Level {args.level}"
             job_id = prepare(args)
             if job_id is None:
                 return 2
