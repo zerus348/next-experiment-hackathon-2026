@@ -24,7 +24,7 @@ class ExecuteTest(unittest.TestCase):
         ):
             job = Path(folder)
             state = {"run_id": "platform-run", "status": "RUNNING"}
-            code = lab.follow_interactively(api, job, state, io.StringIO("PLATE-001\nno\nyes\n"))
+            code = lab.follow_interactively(api, job, state, io.StringIO("PLATE-001\nyes\n"))
             self.assertEqual(json.loads((job / "state.json").read_text())["run_id"], "platform-run")
         self.assertEqual(code, 0)
         self.assertEqual([call.args[1] for call in resume.call_args_list], ["platform-run", "platform-run"])

@@ -4,7 +4,7 @@ Copy this file next to your agent, or import it from here. It has no dependencie
 
     from usage_log import UsageLog
 
-    log = UsageLog("timed-runs/level-1/usage.json", level=1, model="<model>", openai_key_owner="<name>")
+    log = UsageLog("runs/example/usage.json", model="<model>", openai_key_owner="<name>")
     response = client.responses.create(...)   # every model request of the timed run
     log.record(response)                      # writes the file after each request
     ...
@@ -37,13 +37,12 @@ def _get(obj, *path):
 
 
 class UsageLog:
-    def __init__(self, path: str | Path, level: int, model: str, openai_key_owner: str) -> None:
+    def __init__(self, path: str | Path, model: str, openai_key_owner: str) -> None:
         self.path = Path(path)
         if self.path.is_file():  # the agent restarted during the timed run: continue the same file
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
             return
         self.data = {
-            "level": level,
             "model": model,
             "openai_key_owner": openai_key_owner,
             "started": None,

@@ -19,7 +19,7 @@ Set `TEAM_NAME` and `DEVICE_SET` to your team assignment, `CLIENT_SECRET` to
 the event platform secret, and `OPENAI_API_KEY` to your event key. The template
 contains the platform and authentication URLs. Keep `.env` local. The agent
 defaults to `gpt-6-luna`. Use `--model` or `OPENAI_MODEL` to select another model
-that supports Structured Outputs.
+that supports JSON mode in the Responses API.
 
 ## Describe and prepare an experiment
 
@@ -34,14 +34,6 @@ The mean optical density should be below 0.002 OD.
 REQUEST
 ```
 
-For the full Wash Check protocol, use the Markdown file. The demo display
-name keeps the existing benchmark deployment distinct:
-
-```sh
-uv run harness/lab.py prepare challenges/level-1-wash-check.md \
-  --display-name "Wash check demo"
-```
-
 Copy the job ID printed by `prepare` and review the saved plan. If the planner
 prints `needs_input`, add the requested detail to the description and prepare
 again. An `unsupported` response means the request is outside the current
@@ -51,7 +43,7 @@ device catalog and has no deployable plan.
 To plan and run interactively in one terminal session, use:
 
 ```sh
-uv run harness/lab.py execute challenges/level-1-wash-check.md --display-name "Wash check CLI demo"
+uv run harness/lab.py execute experiment.md --display-name "Optical check demo"
 ```
 
 The agent shows the plan and acceptance criteria, starts the run, and asks for
@@ -80,9 +72,8 @@ uv run harness/lab.py resume "$JOB" --data '{"barcode":"P-0042"}'
 uv run harness/lab.py resume "$JOB" --data '{"confirmed":true}'
 ```
 
-The Wash Check example starts on the bench, so its first pause asks you to
-confirm loading the BioShake. Barcode entry and removal follow. Exit code 3
-means the job is waiting for operator input. After a terminal or CLI
+The first pause depends on the experiment description and the generated plan.
+Exit code 3 means the job is waiting for operator input. After a terminal or CLI
 interruption, use `status "$JOB"` to inspect it or `run "$JOB"` to follow the
 existing run. If a start request had an ambiguous outcome, the CLI searches
 for the original run name before proceeding.
@@ -98,18 +89,24 @@ Look in `.lab-runs/<job-id>/` for the request, `plan.json`, `state.json`,
   independently recomputed values.
 - `experiment_passed` says whether the measured outcome met the criterion.
 
-For example, the Wash Check run can complete with a consistent result and
-still fail the blank criterion when a well exceeds 0.005 OD.
+The run can complete with a consistent result and still fail an acceptance
+criterion specified in the experiment description.
 
 ## Supported experiments
 
-The catalog supports one prepared optical plate, manual plate transfers,
-consecutive timed BioShake mixes, one full or partial reader measurement at
-492 nm, and comparisons against the mean or maximum optical density. A
-request may specify a subset of measured wells for the reported mean. A
-per-well blank limit applies across all measured wells.
+The planner assembles reusable operations into named phases. Plans support
+typed operator forms, branching on values, bounded repetitions, waits and
+structured result objects built from named outputs. The validator checks
+reader carrier state, workcell occupancy and centrifuge interlocks before
+deployment. A protocol review checks the validated plan against the request.
+The planner can ask for clarification or return unsupported when a request
+falls outside the capability catalog.
 
-For an eligible benchmark run, use a fresh checkout without a pre-generated
-workflow of the same level. Pass `--level 1 --key-owner "Participant Name"` to
-`prepare` to set the required display name and usage metadata. See
-[JUDGING.md](../JUDGING.md) for what to include in the submission.
+The catalog combines BioShake mixes, manual plate transfers, reader
+measurements at 492 nm, prepared-plate analysis, Hettich, VSpin with Access2,
+and PF400 transfers between supported teach points. The compiled workflow
+uses the team's simulator devices. It records observations that the harness
+replays to verify the final result.
+
+Use `--display-name` to choose the workflow name shown on the platform and
+`--key-owner` to record optional API key attribution in the usage report.
